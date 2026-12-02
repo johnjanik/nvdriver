@@ -1,7 +1,9 @@
 # FreeBSD driver for the RTX 5090 Laptop GPU: build plan
 
-Plan FNV-PLAN-001 | Status: **proposed, waiting on the decisions in §7** | 2026-12-01
-Implements: FNV-SPEC-001 rev 0.1 (engineering spec, kept outside this repository).
+Plan FNV-PLAN-001 | Status: **accepted 2026-12-02** (all five decisions in §7, as recommended) | written 2026-12-01
+This copy records the planning session. The maintained copy is `docs/BUILD_PLAN.md` in the private
+`johnjanik/nvrs-freebsd` repository.
+Implements: FNV-SPEC-001 rev 0.1 (engineering spec, kept in `nvrs-freebsd` under `docs/spec/`).
 Companions: [upstream-inventory.md](upstream-inventory.md) (task BOOT-001),
 [`tools/freebsd/hw-inventory.sh`](../../tools/freebsd/hw-inventory.sh) (task BOOT-002),
 [`tools/freebsd/provenance_scan.py`](../../tools/freebsd/provenance_scan.py).
@@ -32,8 +34,9 @@ port of the parts of NVIDIA's MIT RM that P0 needs (FSP COT boot, GSP queues and
 channels, copy and compute), behind a narrow FreeBSD C shim. Develop in VMs and on a sacrificial
 GB20x card before touching the laptop.
 
-**Next** (§9): you settle five decisions (§7) and run the read-only inventory script on the laptop.
-Then ADR-0002 (GSP profile) and the M1 minimal Rust KLD.
+**Next** (§9): the decisions were settled on 2026-12-02 and the `nvrs-freebsd` repository holds
+the rules. You run the read-only inventory script on the laptop; then ADR-0002 (GSP profile)
+and the M1 minimal Rust KLD.
 
 ## 1. Pinned inputs
 
@@ -114,7 +117,7 @@ project-authored and contain no NVIDIA-derived material.
 
 ## 3. Provenance policy for the FreeBSD tree
 
-Proposed rules (decision D1):
+Rules adopted with D1 on 2026-12-02:
 
 - **P1. GPU behavior** may come from (a) NVIDIA open-gpu-kernel-modules at the one pinned tag;
   (b) NVIDIA's other open publications (open-gpu-doc class and QMD headers, `supported-gpus.json`);
@@ -130,19 +133,21 @@ Proposed rules (decision D1):
 - **P5. Every ported unit** carries a provenance header: NVIDIA source path, tag, function names,
   and NVIDIA's copyright and MIT notice. Generated register constants record their header path.
 - **P6. Upstream nvdriver files** are imported only after a per-file audit recorded in
-  `import-manifest.md` (commit, file, reviewer, evidence). Default for GPU logic: not imported.
+  `docs/import-manifest.md` in `nvrs-freebsd` (commit, file, reviewer, evidence). Default for GPU logic: not imported.
 - **P7. CI provenance lint** rejects `_nvNNNNNNrm` symbols, `REA` tags, upstream evidence markers
-  and paths into excluded directories (`tools/freebsd/provenance_scan.py` is the starting point).
+  and paths into excluded directories (implemented as `tools/provenance_lint.py` in `nvrs-freebsd`).
 - **P8. Agent and contributor hygiene.** Implementation sessions for the FreeBSD tree are briefed
   with allowed sources only and do not open excluded material. For the record: the session that
-  wrote this plan read upstream files for inventory purposes and wrote no driver code.
+  wrote this plan read upstream files for inventory purposes and wrote no driver code; it also
+  wrote the `nvrs-freebsd` rules and tooling, which contain no GPU logic.
 - **P9. Firmware is never committed.** Manifests record names, sizes, SHA-256 and the terms under
   which you obtained each file. The FMC archive is extracted at build time from the pinned tag.
 - **P10. Legal review** happens before any public binary or package release (spec §13.3). This plan
   is engineering guidance, not legal advice.
 
 Upstream's root `AGENTS.md` requires reverse engineering first for driver logic in this repository,
-which contradicts P3. The FreeBSD tree therefore needs its own agent rules (decision D2).
+which contradicts P3. Per D2 the FreeBSD code lives in the separate `nvrs-freebsd` repository
+with its own rules.
 
 ## 4. Architecture
 
@@ -229,13 +234,15 @@ these apply to the laptop:
 
 ### M0. Freeze, audit, decide
 - **M0-1** Upstream inventory. *Done:* [upstream-inventory.md](upstream-inventory.md).
-- **M0-2** Adopt the provenance policy; choose the code home and license (D1, D2, D5).
+- **M0-2** *Done 2026-12-02:* provenance policy adopted (D1); code home is the private
+  `johnjanik/nvrs-freebsd` repository (D2); MIT license (D5).
 - **M0-3** Hardware target: run `tools/freebsd/hw-inventory.sh` on the laptop and write
-  `hardware/target.md` (device and subsystem IDs, BARs, MSI-X, FLR, DMAR, stock driver state, `/usr/src` revision, toolchain).
+  `docs/hardware/target.md` in `nvrs-freebsd` (device and subsystem IDs, BARs, MSI-X, FLR, DMAR, stock driver state, `/usr/src` revision, toolchain).
 - **M0-4** ADR-0002 GSP profile: choose the release (D3); record tag and commit; firmware names and
   SHA-256 (`gsp_ga10x.bin`, FMC archive); the boot chain with function-level citations (Appendix A
   is the seed); the init RPC sequence for that release; the list of structures to port.
-- **M0-5** Lab decision (D4) and a written recovery procedure for E3 and E4.
+- **M0-5** Lab: option (a) chosen (D4). Confirm or buy the hardware; write the recovery
+  procedure for E3 and E4.
 
 ### M1. Rust KLD substrate
 - **M1-1** ADR-0001 kernel build: map `kern.mk` flags to `rustc` (code model, red zone, soft float,
@@ -317,15 +324,17 @@ these apply to the laptop:
 - **M9** Laptop qualification: hybrid offload, display routing, suspend and resume, power.
 - **M10** More boards and Ports packaging.
 
-## 7. Decisions needed
+## 7. Decisions
 
-| ID | Question | Recommendation | Alternative and consequence |
+All five were accepted as recommended on 2026-12-02.
+
+| ID | Question | Decision | Alternative not taken |
 |---|---|---|---|
-| **D1** | Provenance policy | Adopt §3 as written. | Treat upstream's reverse-engineered code as importable (upstream's own meaning of clean-room). Faster for some subsystems, but the result cannot be presented as clean-room, and the GB20x boot still has to be written from NVIDIA's source. |
-| **D2** | Where the code lives | New private repository (`nvrs-freebsd`) with its own `AGENTS.md` carrying §3 and the E4 rules; this fork stays a read-only reference. | A `freebsd/` subtree in this public fork. The root `AGENTS.md` then needs a scoped override, and every upstream merge lands beside the clean tree. |
-| **D3** | NVIDIA release profile (source tag, `gsp_ga10x.bin`, later Linux userspace) | Decide after BOOT-002. Prefer the release of FreeBSD's `nvidia-driver` package if it supports this GPU (stock baseline plus matching userspace for M6); otherwise the newest 580-series tag (upstream's reference branch; 580.196.11 today). | 620.73.04, the release inspected here, if newer firmware is required. |
-| **D4** | GPU lab | E3 option (a). Tell me what hardware you have. | (b) if the laptop supports passthrough; (c) only with the E4 rules. |
-| **D5** | License for new code | MIT, matching the NVIDIA sources being ported and upstream. | BSD-2-Clause for new files. NVIDIA-derived files keep NVIDIA's MIT notice either way. |
+| **D1** | Provenance policy | §3 adopted as written. | Treating upstream's reverse-engineered code as importable (upstream's own meaning of clean-room): faster for some subsystems, but the result could not be presented as clean-room, and the GB20x boot would still have to be written from NVIDIA's source. |
+| **D2** | Where the code lives | The private repository `johnjanik/nvrs-freebsd`, with its own `AGENTS.md` carrying §3 and the E4 rules; the nvdriver fork stays a read-only reference. | A `freebsd/` subtree in the public fork, which would need a scoped override of its root `AGENTS.md` and would sit beside every upstream merge. |
+| **D3** | NVIDIA release profile (source tag, `gsp_ga10x.bin`, later Linux userspace) | Chosen after BOOT-002 and recorded in ADR-0002: the release of FreeBSD's `nvidia-driver` package if it supports this GPU (stock baseline plus matching userspace for M6), otherwise the newest 580-series tag (580.196.11 on 2026-12-01). | 620.73.04, the release inspected here, only if newer firmware is required. |
+| **D4** | GPU lab | E3 option (a): a Linux KVM/VFIO host with a desktop GB20x card, ideally GB203. The hardware is still to be confirmed. | (b) passthrough of the laptop's own dGPU; (c) bare metal on the laptop under the E4 rules. |
+| **D5** | License for new code | MIT, matching the NVIDIA sources being ported and upstream. NVIDIA-derived files keep NVIDIA's MIT notice. | BSD-2-Clause for new files. |
 
 ## 8. Risks
 
@@ -343,15 +352,18 @@ these apply to the laptop:
 
 ## 9. Next actions
 
-1. **You:** settle D1 to D5, or accept the recommendations.
-2. **You:** on the laptop, as root: `sh tools/freebsd/hw-inventory.sh` (add `--nvidia-smi` only if
-   the stock driver is loaded and healthy). Review the redacted output before sharing it; this fork
-   is public.
-3. **Next session:** ADR-0002 for the chosen release (firmware manifest, boot chain with exact
+1. *Done 2026-12-02:* D1 to D5 settled (§7); the private repository `johnjanik/nvrs-freebsd` was
+   created with its `AGENTS.md` (§3 and the E4 rules), MIT license, the spec, this plan, the
+   inventory script and a CI provenance lint. Further plan updates happen there.
+2. **You:** on the laptop, as root: `sh tools/freebsd/hw-inventory.sh` (add `--nvidia-smi` only if the stock driver
+   is loaded and healthy). Review the redacted output before sharing it; this fork is public. Also confirm whether the E3 lab hardware (D4) exists or
+   has to be bought.
+3. **After BOOT-002:** ADR-0002 for the chosen release (firmware manifest, boot chain with exact
    citations, init RPC sequence, structure list), then the `nvrs-regs` generator and `nvrs-fw`
    parser in E1.
-4. **Next session:** the M1 spike: build the Rust kernel object with FreeBSD flags and audit it in
-   E1; build and load in E2 (your VM or a CI VM).
+4. **M1 spike:** build the Rust kernel object with FreeBSD flags and audit it in E1; build and load
+   in E2 (your VM or a CI VM). Per P8, driver code is written in fresh sessions opened on
+   `nvrs-freebsd`, which never load upstream's excluded material.
 
 ## Appendix A. GB20x boot chain in NVIDIA's open source
 
